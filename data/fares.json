@@ -1,0 +1,6 @@
+{
+  "metro_slabs_km": [[2, 10], [5, 20], [10, 30], [15, 40], [20, 50], [999, 60]],
+  "water_flat": {"WM_HC_VYPIN": 20, "WM_HC_BOLGATTY": 20, "WM_VYT_KKD": 30, "WM_HC_FORTKOCHI": 30, "WM_HC_CHITTOOR": 20},
+  "bus_min_fare": 10, "bus_per_km": 1.0, "bus_min_km": 2.5,
+  "ksrtc_min_fare": 12, "ksrtc_per_km": 1.05, "ksrtc_min_km": 2.5
+}

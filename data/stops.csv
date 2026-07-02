@@ -1,0 +1,45 @@
+stop_id,name,lat,lon,modes,popularity
+M01,Aluva,10.1099,76.3495,metro,0.95
+M02,Pulinchodu,10.0954,76.3468,metro,0.30
+M03,Companypady,10.0873,76.3428,metro,0.28
+M04,Ambattukavu,10.0791,76.3390,metro,0.25
+M05,Muttom,10.0727,76.3336,metro,0.30
+M06,Kalamassery,10.0609,76.3283,metro,0.55
+M07,CUSAT,10.0466,76.3183,metro,0.60
+M08,Pathadipalam,10.0363,76.3143,metro,0.35
+M09,Edapally,10.0247,76.3082,metro,0.90
+M10,Changampuzha Park,10.0152,76.3025,metro,0.40
+M11,Palarivattom,10.0064,76.3050,metro,0.70
+M12,JLN Stadium,9.9973,76.3010,metro,0.55
+M13,Kaloor,9.9931,76.2937,metro,0.75
+M14,Town Hall,9.9878,76.2880,metro,0.50
+M15,MG Road,9.9718,76.2857,metro,0.90
+M16,Maharajas College,9.9633,76.2845,metro,0.80
+M17,Ernakulam South,9.9556,76.2882,metro,0.85
+M18,Kadavanthra,9.9491,76.2947,metro,0.60
+M19,Elamkulam,9.9459,76.3021,metro,0.45
+M20,Vyttila,9.9448,76.3138,metro,1.00
+M21,Thaikoodam,9.9394,76.3210,metro,0.35
+M22,Petta,9.9364,76.3289,metro,0.45
+M23,Vadakkekotta,9.9412,76.3378,metro,0.30
+M24,SN Junction,9.9459,76.3452,metro,0.40
+M25,Tripunithura,9.9483,76.3536,metro,0.65
+W01,High Court WM,9.9878,76.2740,water,0.80
+W02,Vypin WM,9.9938,76.2647,water,0.70
+W03,Bolgatty WM,9.9950,76.2730,water,0.40
+W04,Vyttila WM,9.9430,76.3120,water,0.75
+W05,Kakkanad WM,10.0055,76.3480,water,0.85
+W06,Fort Kochi WM,9.9663,76.2427,water,0.75
+W07,South Chittoor WM,10.0207,76.2740,water,0.30
+B01,Vyttila Hub,9.9440,76.3150,bus,1.00
+B02,Kacheripady,9.9895,76.2830,bus,0.60
+B03,Menaka,9.9760,76.2800,bus,0.55
+B04,Fort Kochi Bus,9.9658,76.2422,bus,0.70
+B05,Thoppumpady,9.9420,76.2620,bus,0.55
+B06,Kakkanad Bus,10.0140,76.3420,bus,0.85
+B07,Infopark,10.0100,76.3630,bus,0.90
+B08,Aluva Bus Stand,10.1080,76.3510,bus,0.90
+B09,Edapally Junction,10.0250,76.3090,bus,0.80
+B10,Kaloor Bus,9.9935,76.2930,bus,0.65
+B11,Ernakulam KSRTC,9.9740,76.2900,bus,0.85
+B12,Tripunithura Bus,9.9490,76.3540,bus,0.60
