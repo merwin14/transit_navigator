@@ -1,0 +1,642 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kochi Transit Navigator</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --metro: #7c3aed; --water: #0891b2; --bus: #d97706; --ksrtc: #ea580c; --walk: #6b7280;
+  --green: #059669; --red: #dc2626;
+  --surface: #ffffff; --bg: #f8fafc; --border: #e2e8f0;
+  --text: #0f172a; --muted: #64748b; --accent: #2563eb;
+  --shadow: 0 4px 24px rgba(0,0,0,0.08), 0 1px 4px rgba(0,0,0,0.04);
+  --shadow-lg: 0 8px 40px rgba(0,0,0,0.12), 0 2px 8px rgba(0,0,0,0.06);
+  --r: 14px; --r-sm: 8px;
+  --panel-w: 420px;
+}
+body { font-family: 'Inter', -apple-system, sans-serif; color: var(--text); background: #e5e7eb; overflow: hidden; height: 100vh; }
+#map { position: fixed; inset: 0; z-index: 0; }
+
+/* ── TOP SEARCH BAR ── */
+#topbar {
+  position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+  z-index: 400; width: min(560px, calc(100vw - 32px));
+  background: var(--surface); border-radius: 18px;
+  box-shadow: var(--shadow-lg); overflow: hidden;
+}
+#topbar-inner { padding: 10px 14px; }
+.field-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.dot.from { background: var(--accent); }
+.dot.to { background: var(--red); }
+.field-line { width: 2px; height: 20px; background: var(--border); margin-left: 4px; flex-shrink: 0; }
+.search-input {
+  flex: 1; border: none; outline: none; font: 500 14px 'Inter', sans-serif;
+  color: var(--text); background: transparent; padding: 6px 4px;
+}
+.search-input::placeholder { color: var(--muted); font-weight: 400; }
+#swap-btn {
+  width: 32px; height: 32px; border: 1.5px solid var(--border); border-radius: 8px;
+  background: var(--bg); cursor: pointer; display: flex; align-items: center;
+  justify-content: center; font-size: 16px; transition: all .15s; flex-shrink: 0;
+}
+#swap-btn:hover { background: var(--border); }
+#topbar-divider { height: 1px; background: var(--border); margin: 0 -14px; }
+#topbar-footer { display: flex; align-items: center; gap: 8px; padding: 8px 0 4px; }
+.time-chip {
+  display: flex; align-items: center; gap: 5px; padding: 5px 10px;
+  border: 1px solid var(--border); border-radius: 20px; font-size: 12px;
+  cursor: pointer; background: var(--bg); transition: all .15s; font-family: inherit;
+}
+.time-chip:hover { border-color: var(--accent); color: var(--accent); }
+.time-chip.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+.time-chip select {
+  border: none; background: transparent; font: inherit; cursor: pointer; outline: none;
+  padding: 0; color: inherit;
+}
+#find-btn {
+  margin-left: auto; padding: 7px 18px; background: var(--accent); color: #fff;
+  border: none; border-radius: 20px; font: 600 13px 'Inter', sans-serif;
+  cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 6px;
+}
+#find-btn:hover { background: #1d4ed8; }
+#find-btn:disabled { opacity: 0.6; cursor: wait; }
+#find-btn .spinner { display: none; width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: spin .7s linear infinite; }
+#find-btn.loading .spinner { display: block; }
+#find-btn.loading .btn-text { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Autocomplete dropdown */
+.ac-dropdown {
+  position: absolute; left: 14px; right: 14px; top: calc(100% + 4px);
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
+  box-shadow: var(--shadow); z-index: 500; overflow: hidden; display: none;
+}
+.ac-item { padding: 10px 14px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+.ac-item:hover, .ac-item.active { background: var(--bg); }
+.ac-mode-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+
+/* ── LEFT PANEL (slides in with results) ── */
+#panel {
+  position: fixed; left: 16px; top: 110px; bottom: 16px; width: var(--panel-w);
+  z-index: 300; display: flex; flex-direction: column; gap: 10px;
+  transform: translateX(calc(-1 * var(--panel-w) - 20px));
+  transition: transform .35s cubic-bezier(.25,.46,.45,.94);
+  pointer-events: none;
+}
+#panel.open { transform: translateX(0); pointer-events: all; }
+
+/* Route options card */
+#options-card {
+  background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow-lg);
+  overflow: hidden; flex-shrink: 0;
+}
+.options-header { padding: 14px 16px 10px; border-bottom: 1px solid var(--border); }
+.options-header h2 { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.options-header p { font-size: 14px; font-weight: 500; margin-top: 2px; }
+.option-tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+.option-tab {
+  padding: 14px 12px; cursor: pointer; border-right: 1px solid var(--border);
+  transition: background .15s; position: relative; background: var(--surface);
+  border: none; text-align: left; font-family: inherit;
+}
+.option-tab:last-child { border-right: none; }
+.option-tab:hover { background: var(--bg); }
+.option-tab.sel { background: var(--bg); }
+.option-tab.sel::after { content: ''; position: absolute; bottom: 0; left: 16px; right: 16px; height: 2px; background: var(--accent); border-radius: 2px 2px 0 0; }
+.opt-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin-bottom: 4px; display: flex; align-items: center; gap: 4px; }
+.opt-time { font-size: 20px; font-weight: 700; }
+.opt-meta { font-size: 11px; color: var(--muted); margin-top: 2px; }
+
+/* Steps card */
+#steps-card {
+  background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow);
+  overflow-y: auto; flex: 1;
+}
+#steps-inner { padding: 4px 0 8px; }
+.step-header { padding: 12px 16px 8px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.leg {
+  display: flex; gap: 0; padding: 0 16px; position: relative;
+}
+.leg-timeline { display: flex; flex-direction: column; align-items: center; width: 36px; flex-shrink: 0; padding: 0 0 0 0; }
+.leg-icon { width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; z-index: 1; margin: 8px 0 0; }
+.leg-line { width: 2px; flex: 1; min-height: 20px; }
+.leg-content { flex: 1; padding: 10px 0 10px 10px; border-bottom: 1px solid var(--border); }
+.leg:last-child .leg-content { border-bottom: none; }
+.leg-from { font-size: 14px; font-weight: 600; }
+.leg-label { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 600; color: #fff; padding: 2px 9px; border-radius: 20px; margin: 5px 0; }
+.leg-to { font-size: 13px; color: var(--muted); }
+.leg-stats { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.stat-chip { font-size: 11px; padding: 2px 8px; border-radius: 20px; background: var(--bg); border: 1px solid var(--border); color: var(--muted); }
+.crowd-chip { font-size: 11px; padding: 2px 8px; border-radius: 20px; font-weight: 600; }
+.crowd-Low { background: #dcfce7; color: #166534; }
+.crowd-Moderate { background: #fef9c3; color: #854d0e; }
+.crowd-High { background: #ffedd5; color: #9a3412; }
+.crowd-VeryHigh { background: #fee2e2; color: #991b1b; }
+
+/* Transfer waypoint button */
+.wp-trigger { display: inline-flex; align-items: center; gap: 5px; margin-top: 7px; padding: 5px 11px; font: 500 12px 'Inter', sans-serif; border: 1.5px solid var(--border); border-radius: 20px; background: var(--surface); cursor: pointer; transition: all .15s; }
+.wp-trigger:hover { border-color: var(--accent); color: var(--accent); }
+.wp-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+.wp-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: var(--bg); border-radius: var(--r-sm); }
+.wp-icon { font-size: 18px; }
+.wp-name { font-size: 13px; font-weight: 500; }
+.wp-detail { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+/* ── AI CHAT ── */
+#chat-fab {
+  position: fixed; right: 20px; bottom: 20px; z-index: 400;
+  width: 52px; height: 52px; border-radius: 50%; background: var(--accent); color: #fff;
+  border: none; font-size: 22px; cursor: pointer; box-shadow: var(--shadow-lg);
+  transition: all .2s; display: flex; align-items: center; justify-content: center;
+}
+#chat-fab:hover { background: #1d4ed8; transform: scale(1.05); }
+#chat-panel {
+  position: fixed; right: 20px; bottom: 84px; z-index: 400; width: 340px;
+  background: var(--surface); border-radius: var(--r); box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; overflow: hidden;
+  transform: scale(0.9) translateY(20px); transform-origin: bottom right;
+  opacity: 0; pointer-events: none;
+  transition: all .2s cubic-bezier(.25,.46,.45,.94);
+}
+#chat-panel.open { transform: scale(1) translateY(0); opacity: 1; pointer-events: all; }
+#chat-header { padding: 14px 16px; background: var(--accent); color: #fff; display: flex; align-items: center; justify-content: space-between; }
+#chat-header h3 { font-size: 14px; font-weight: 600; }
+#chat-header p { font-size: 11px; opacity: .75; margin-top: 1px; }
+#chat-close { background: none; border: none; color: #fff; font-size: 18px; cursor: pointer; opacity: .8; padding: 0 4px; }
+#chat-log { height: 260px; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 85%; padding: 9px 13px; border-radius: 14px; font-size: 13px; line-height: 1.5; }
+.msg.user { background: var(--accent); color: #fff; border-radius: 14px 14px 4px 14px; align-self: flex-end; }
+.msg.bot { background: var(--bg); border: 1px solid var(--border); align-self: flex-start; white-space: pre-wrap; border-radius: 14px 14px 14px 4px; }
+.msg.typing { opacity: .6; font-style: italic; }
+#chat-footer { padding: 10px 12px; border-top: 1px solid var(--border); display: flex; gap: 8px; }
+#chat-input { flex: 1; padding: 9px 13px; border: 1.5px solid var(--border); border-radius: 22px; font: 13px 'Inter', sans-serif; outline: none; }
+#chat-input:focus { border-color: var(--accent); }
+#chat-send { width: 36px; height: 36px; border-radius: 50%; background: var(--accent); color: #fff; border: none; font-size: 16px; cursor: pointer; flex-shrink: 0; transition: background .15s; display: flex; align-items: center; justify-content: center; }
+#chat-send:hover { background: #1d4ed8; }
+
+/* ── MAP LEGEND ── */
+#legend {
+  position: fixed; bottom: 20px; left: 16px; z-index: 300;
+  background: var(--surface); border-radius: var(--r-sm); box-shadow: var(--shadow);
+  padding: 10px 14px; display: flex; gap: 12px; flex-wrap: wrap;
+}
+.leg-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); }
+.leg-line-swatch { width: 18px; height: 3px; border-radius: 2px; }
+
+/* ── ONBOARDING TOOLTIP ── */
+#hint {
+  position: fixed; top: 140px; left: 50%; transform: translateX(-50%);
+  background: var(--text); color: #fff; padding: 10px 18px; border-radius: 22px;
+  font-size: 13px; z-index: 500; pointer-events: none;
+  animation: hintPulse 2.5s ease-in-out infinite;
+}
+#hint::before { content: '👆 '; }
+@keyframes hintPulse { 0%,100% { opacity: .9; transform: translateX(-50%) translateY(0); } 50% { opacity: 1; transform: translateX(-50%) translateY(-4px); } }
+
+/* ── STOP POPUP ── */
+.leaflet-popup-content-wrapper { border-radius: var(--r-sm) !important; box-shadow: var(--shadow) !important; }
+.stop-popup { font-family: 'Inter', sans-serif; min-width: 160px; }
+.stop-popup h4 { font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.stop-popup .mode-tags { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 8px; }
+.stop-popup .mode-tag { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 20px; color: #fff; }
+.stop-popup button { width: 100%; padding: 6px; border: none; border-radius: 6px; font: 500 12px 'Inter', sans-serif; cursor: pointer; }
+.stop-popup .set-from { background: #eff6ff; color: var(--accent); margin-bottom: 4px; }
+.stop-popup .set-to { background: #fff1f2; color: var(--red); }
+.stop-popup button:hover { filter: brightness(.95); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 5px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+/* Empty state */
+.empty-state { padding: 24px 20px; text-align: center; }
+.empty-state .icon { font-size: 36px; margin-bottom: 10px; }
+.empty-state h3 { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.empty-state p { font-size: 13px; color: var(--muted); line-height: 1.5; }
+.suggestion { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; padding: 7px 14px; border: 1.5px solid var(--border); border-radius: 20px; font-size: 12px; font-weight: 500; cursor: pointer; transition: all .15s; background: var(--surface); }
+.suggestion:hover { border-color: var(--accent); color: var(--accent); }
+</style>
+</head>
+<body>
+
+<!-- MAP -->
+<div id="map"></div>
+
+<!-- HINT -->
+<div id="hint">Type a start and destination above to find your route</div>
+
+<!-- TOP SEARCH BAR -->
+<div id="topbar">
+  <div id="topbar-inner">
+    <div class="field-row">
+      <span class="dot from"></span>
+      <input class="search-input" id="origin" placeholder="Starting point — e.g. Aluva" autocomplete="off">
+      <button id="swap-btn" title="Swap start and destination">⇅</button>
+    </div>
+    <div class="field-row" style="padding-left:2px">
+      <span style="width:10px;height:2px;border-radius:1px;background:var(--border);flex-shrink:0;margin-left:4px"></span>
+    </div>
+    <div class="field-row">
+      <span class="dot to"></span>
+      <input class="search-input" id="dest" placeholder="Destination — e.g. Fort Kochi" autocomplete="off">
+    </div>
+    <div id="ac-origin" class="ac-dropdown"></div>
+    <div id="ac-dest" class="ac-dropdown"></div>
+  </div>
+  <div id="topbar-divider"></div>
+  <div id="topbar-inner" style="padding:6px 14px 10px">
+    <div id="topbar-footer">
+      <button class="time-chip active" id="leave-now-btn">🕐 Leave now</button>
+      <select class="time-chip" id="hour-sel" style="background:var(--bg)"></select>
+      <select class="time-chip" id="dow-sel" style="background:var(--bg)">
+        <option value="0">Mon</option><option value="1">Tue</option>
+        <option value="2">Wed</option><option value="3">Thu</option>
+        <option value="4">Fri</option><option value="5">Sat</option><option value="6">Sun</option>
+      </select>
+      <button id="find-btn"><div class="spinner"></div><span class="btn-text">Search</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- LEFT PANEL -->
+<div id="panel">
+  <!-- Route options -->
+  <div id="options-card">
+    <div class="options-header">
+      <h2>Route options</h2>
+      <p id="route-summary">—</p>
+    </div>
+    <div class="option-tabs" id="option-tabs"></div>
+  </div>
+  <!-- Steps -->
+  <div id="steps-card">
+    <div id="steps-inner">
+      <div class="empty-state">
+        <div class="icon">🗺️</div>
+        <h3>Your journey will appear here</h3>
+        <p>Step-by-step directions with fares, timings, and crowd levels</p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin-top:12px">
+          <button class="suggestion" onclick="fillAndSearch('Aluva','Fort Kochi Bus')">🚇 Aluva → Fort Kochi</button>
+          <button class="suggestion" onclick="fillAndSearch('MG Road','Kakkanad Bus')">🏢 MG Road → Infopark</button>
+          <button class="suggestion" onclick="fillAndSearch('Edapally','Tripunithura')">🚌 Edapally → Tripunithura</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- MAP LEGEND -->
+<div id="legend">
+  <div class="leg-item"><div class="leg-line-swatch" style="background:var(--metro)"></div>Metro</div>
+  <div class="leg-item"><div class="leg-line-swatch" style="background:var(--water)"></div>Water Metro</div>
+  <div class="leg-item"><div class="leg-line-swatch" style="background:var(--bus)"></div>Bus</div>
+  <div class="leg-item"><div class="leg-line-swatch" style="background:var(--ksrtc)"></div>KSRTC</div>
+  <div class="leg-item"><div class="leg-line-swatch" style="background:var(--walk);border-top:2px dashed var(--walk);height:0"></div>Walk</div>
+</div>
+
+<!-- AI CHAT FAB -->
+<button id="chat-fab" title="Ask the AI assistant">🤖</button>
+
+<!-- AI CHAT PANEL -->
+<div id="chat-panel">
+  <div id="chat-header">
+    <div>
+      <h3>AI Trip Assistant</h3>
+      <p>Ask anything about your journey</p>
+    </div>
+    <button id="chat-close">✕</button>
+  </div>
+  <div id="chat-log">
+    <div class="msg bot">Hi! I'm your Kochi transit guide. Ask me anything — "cheapest way from Aluva to Fort Kochi?", "how crowded is Vyttila at 9am?", or "what can I do during a 20 min transfer?"</div>
+  </div>
+  <div id="chat-footer">
+    <input type="text" id="chat-input" placeholder="Ask a question…">
+    <button id="chat-send">➤</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+const API = '/api/v1';
+const MODE_COLOR = { metro: '#7c3aed', water: '#0891b2', bus: '#d97706', ksrtc: '#ea580c', walk: '#9ca3af' };
+const MODE_EMOJI = { metro: '🚇', water: '⛴️', bus: '🚌', ksrtc: '🚍', walk: '🚶' };
+const CROWD_LABEL = { Low: '🟢 Low', Moderate: '🟡 Moderate', High: '🟠 High', VeryHigh: '🔴 Very High' };
+const WP_EMOJI = { food: '🍽️', stationery: '📎', pharmacy: '💊' };
+
+// MAP INIT
+const map = L.map('map', { zoomControl: false }).setView([9.99, 76.31], 13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO', maxZoom: 19,
+}).addTo(map);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+
+let stops = [], routeLayer = L.layerGroup().addTo(map), stopMarkers = L.layerGroup().addTo(map);
+let currentOptions = null, selectedLabel = 'fastest';
+let originName = '', destName = '';
+
+// HOUR SELECT
+const hourSel = document.getElementById('hour-sel');
+for (let h = 0; h < 24; h++) {
+  const o = document.createElement('option');
+  o.value = h; o.textContent = `${String(h).padStart(2,'0')}:00`;
+  if (h === new Date().getHours()) o.selected = true;
+  hourSel.appendChild(o);
+}
+const nowDow = (new Date().getDay() + 6) % 7;
+document.getElementById('dow-sel').value = nowDow;
+
+// LEAVE NOW chip
+document.getElementById('leave-now-btn').onclick = function() {
+  const now = new Date();
+  hourSel.value = now.getHours();
+  document.getElementById('dow-sel').value = (now.getDay() + 6) % 7;
+};
+
+// SWAP
+document.getElementById('swap-btn').onclick = () => {
+  const o = document.getElementById('origin'), d = document.getElementById('dest');
+  [o.value, d.value] = [d.value, o.value];
+  [originName, destName] = [destName, originName];
+};
+
+// LOAD STOPS + MARKERS
+async function loadStops() {
+  stops = await (await fetch(`${API}/stops`)).json();
+  stops.forEach(s => {
+    const col = MODE_COLOR[s.modes.split('|')[0]] || '#555';
+    const m = L.circleMarker([s.lat, s.lon], {
+      radius: s.popularity > 0.7 ? 7 : 5,
+      color: col, weight: 2.5, fillColor: '#fff', fillOpacity: 1, opacity: 0.9,
+    });
+    m.bindPopup(() => {
+      const d = document.createElement('div'); d.className = 'stop-popup';
+      d.innerHTML = `<h4>${s.name}</h4>
+        <div class="mode-tags">${s.modes.split('|').map(m => `<span class="mode-tag" style="background:${MODE_COLOR[m]}">${m.toUpperCase()}</span>`).join('')}</div>
+        <button class="set-from" onclick="setField('origin','${s.name}');map.closePopup()">📍 Set as start</button>
+        <button class="set-to" onclick="setField('dest','${s.name}');map.closePopup()">🏁 Set as destination</button>`;
+      return d;
+    }, { maxWidth: 200 });
+    m.addTo(stopMarkers);
+  });
+  document.getElementById('hint').style.display = '';
+}
+loadStops();
+window.setField = (id, val) => { document.getElementById(id).value = val; };
+
+// AUTOCOMPLETE
+function setupAC(inputId, acId) {
+  const inp = document.getElementById(inputId), ac = document.getElementById(acId);
+  let current = -1;
+  inp.addEventListener('input', () => {
+    const q = inp.value.toLowerCase();
+    if (!q) { ac.style.display = 'none'; return; }
+    const matches = stops.filter(s => s.name.toLowerCase().includes(q)).slice(0, 7);
+    if (!matches.length) { ac.style.display = 'none'; return; }
+    ac.innerHTML = matches.map((s, i) =>
+      `<div class="ac-item" data-name="${s.name}" data-i="${i}">
+        <span class="ac-mode-dot" style="background:${MODE_COLOR[s.modes.split('|')[0]]}"></span>${s.name}
+        <span style="margin-left:auto;font-size:11px;color:var(--muted)">${s.modes.split('|')[0]}</span>
+      </div>`).join('');
+    ac.style.display = 'block'; current = -1;
+    ac.querySelectorAll('.ac-item').forEach(el => {
+      el.onmousedown = e => { e.preventDefault(); inp.value = el.dataset.name; ac.style.display = 'none'; };
+    });
+  });
+  inp.addEventListener('keydown', e => {
+    const items = ac.querySelectorAll('.ac-item');
+    if (!items.length) return;
+    if (e.key === 'ArrowDown') { current = (current + 1) % items.length; }
+    else if (e.key === 'ArrowUp') { current = (current - 1 + items.length) % items.length; }
+    else if (e.key === 'Enter') {
+      if (current >= 0) inp.value = items[current].dataset.name;
+      ac.style.display = 'none'; planTrip(); return;
+    } else return;
+    items.forEach((el, i) => el.classList.toggle('active', i === current));
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { ac.style.display = 'none'; }, 150));
+}
+setupAC('origin', 'ac-origin');
+setupAC('dest', 'ac-dest');
+
+document.getElementById('find-btn').onclick = planTrip;
+
+// PLAN TRIP
+async function planTrip() {
+  const origin = document.getElementById('origin').value.trim();
+  const dest = document.getElementById('dest').value.trim();
+  if (!origin || !dest) { shakeInput(!origin ? 'origin' : 'dest'); return; }
+  document.getElementById('hint').style.display = 'none';
+  const btn = document.getElementById('find-btn');
+  btn.classList.add('loading'); btn.disabled = true;
+  try {
+    const r = await fetch(`${API}/plan`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        origin, destination: dest,
+        hour: +document.getElementById('hour-sel').value,
+        day_of_week: +document.getElementById('dow-sel').value,
+      }),
+    });
+    if (!r.ok) { showError((await r.json()).detail || 'No route found'); return; }
+    const data = await r.json();
+    currentOptions = data.options; originName = data.origin; destName = data.destination;
+    document.getElementById('route-summary').textContent = `${data.origin}  →  ${data.destination}`;
+    renderOptionTabs();
+    selectOption('fastest');
+    document.getElementById('panel').classList.add('open');
+  } finally { btn.classList.remove('loading'); btn.disabled = false; }
+}
+
+window.fillAndSearch = (o, d) => {
+  document.getElementById('origin').value = o;
+  document.getElementById('dest').value = d;
+  planTrip();
+};
+
+function shakeInput(id) {
+  const el = document.getElementById(id);
+  el.style.animation = 'none'; el.offsetHeight;
+  el.style.animation = 'shake .4s ease';
+  setTimeout(() => el.style.animation = '', 400);
+}
+
+function showError(msg) {
+  const s = document.getElementById('steps-inner');
+  s.innerHTML = `<div class="empty-state"><div class="icon">😕</div><h3>No route found</h3><p>${msg}</p></div>`;
+}
+
+// RENDER OPTION TABS
+function renderOptionTabs() {
+  const container = document.getElementById('option-tabs'); container.innerHTML = '';
+  const icons = { fastest: '⚡', comfortable: '😌', cheapest: '💰' };
+  for (const [label, r] of Object.entries(currentOptions)) {
+    const btn = document.createElement('button');
+    btn.className = 'option-tab'; btn.dataset.label = label;
+    const modes = (r.modes || []).join(' + ');
+    btn.innerHTML = `<div class="opt-label">${icons[label]} ${label}</div>
+      <div class="opt-time">${Math.round(r.total_min)} min</div>
+      <div class="opt-meta">₹${r.total_fare_inr} · ${modes || 'walk'}</div>`;
+    btn.onclick = () => selectOption(label);
+    container.appendChild(btn);
+  }
+}
+
+function selectOption(label) {
+  selectedLabel = label;
+  document.querySelectorAll('.option-tab').forEach(b => b.classList.toggle('sel', b.dataset.label === label));
+  renderSteps(currentOptions[label]);
+  drawRoute(currentOptions[label]);
+}
+
+// RENDER STEPS
+function renderSteps(r) {
+  const el = document.getElementById('steps-inner'); el.innerHTML = '';
+  const header = document.createElement('div'); header.className = 'step-header';
+  const crowdKey = (r.crowd || 'Low').replace(' ', '');
+  header.innerHTML = `Journey details &nbsp;·&nbsp; <span class="crowd-chip crowd-${crowdKey}">${CROWD_LABEL[crowdKey] || r.crowd}</span>`;
+  el.appendChild(header);
+
+  r.legs.forEach((leg, i) => {
+    const isLast = i === r.legs.length - 1;
+    const div = document.createElement('div'); div.className = 'leg';
+    const col = MODE_COLOR[leg.mode] || '#888';
+    const wait = leg.wait_min > 0 ? `<span class="stat-chip">⏱ Wait ~${leg.wait_min} min</span>` : '';
+    const fare = leg.fare_inr ? `<span class="stat-chip">₹${leg.fare_inr}</span>` : '';
+    const crowdKey2 = (leg.crowd || '').replace(' ', '');
+    const crowd = leg.mode !== 'walk' ? `<span class="crowd-chip crowd-${crowdKey2}">${leg.crowd || ''}</span>` : '';
+    const stops_count = leg.stops > 1 ? `<span class="stat-chip">${leg.stops} stops</span>` : '';
+
+    // Waypoint button at non-last stops
+    let wpSection = '';
+    if (!isLast && leg.mode !== 'walk') {
+      const buf = Math.max(10, Math.round((r.legs[i + 1]?.wait_min || 0) + 12));
+      wpSection = `<div style="margin-top:8px">
+        <button class="wp-trigger" onclick="loadWaypoints('${leg.to_id}','${leg.to_stop.replace(/'/g,"\\'")}',${buf},this)">
+          📍 Things to do at ${leg.to_stop}
+        </button>
+        <div class="wp-list" id="wp-${i}"></div>
+      </div>`;
+    }
+
+    div.innerHTML = `
+      <div class="leg-timeline">
+        <div class="leg-icon" style="background:${col}20;border:2px solid ${col}">${MODE_EMOJI[leg.mode]}</div>
+        ${!isLast ? `<div class="leg-line" style="background:${col}40"></div>` : ''}
+      </div>
+      <div class="leg-content">
+        <div class="leg-from">${leg.from_stop}</div>
+        <div style="margin:5px 0"><span class="leg-label" style="background:${col}">${leg.route_id === 'WALK' ? 'Walk' : leg.route_id}</span></div>
+        <div class="leg-stats">
+          <span class="stat-chip">${leg.ride_min} min · ${leg.distance_km} km</span>
+          ${wait}${fare}${stops_count}${crowd}
+        </div>
+        ${wpSection}
+        ${isLast ? `<div class="leg-from" style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">🏁 ${leg.to_stop}</div>` : ''}
+      </div>`;
+    el.appendChild(div);
+  });
+
+  // Summary footer
+  const footer = document.createElement('div');
+  footer.style.cssText = 'padding:14px 16px;border-top:1px solid var(--border);background:var(--bg);display:flex;justify-content:space-between;font-size:13px';
+  footer.innerHTML = `<span>⏱ <b>${Math.round(r.total_min)} min total</b></span><span>💸 <b>₹${r.total_fare_inr} total</b></span><span>🔄 <b>${r.transfers} transfer${r.transfers === 1 ? '' : 's'}</b></span>`;
+  el.appendChild(footer);
+}
+
+// WAYPOINTS
+window.loadWaypoints = async (stopId, stopName, bufferMin, btn) => {
+  btn.disabled = true; btn.textContent = '⏳ Looking nearby…';
+  const r = await fetch(`${API}/waypoints/${encodeURIComponent(stopId)}?buffer_min=${bufferMin}`);
+  const data = await r.json();
+  btn.remove();
+  const parentId = btn.closest('.leg-content')?.querySelector('.wp-list')?.id;
+  const list = document.getElementById(parentId || '');
+  if (!data.waypoints?.length) {
+    if (list) list.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:6px 0">Nothing reachable in that time window.</div>';
+    return;
+  }
+  if (list) {
+    list.innerHTML = data.waypoints.slice(0, 4).map(w => `
+      <div class="wp-item">
+        <div class="wp-icon">${WP_EMOJI[w.category] || '📍'}</div>
+        <div><div class="wp-name">${w.name}</div><div class="wp-detail">${w.walk_min} min walk · ~${Math.round(w.usable_min)} min available</div></div>
+      </div>`).join('');
+    // Also pin them on map
+    data.waypoints.forEach(w => {
+      L.circleMarker([w.lat, w.lon], { radius: 7, color: '#dc2626', fillColor: '#fff', fillOpacity: 1, weight: 2.5 })
+        .bindTooltip(`${WP_EMOJI[w.category]} ${w.name}`).addTo(routeLayer);
+    });
+  }
+};
+
+// DRAW ROUTE
+function drawRoute(r) {
+  routeLayer.clearLayers();
+  const allPts = [];
+  r.legs.forEach(leg => {
+    const pts = leg.path.map(p => [p.lat, p.lon]);
+    allPts.push(...pts);
+    const col = MODE_COLOR[leg.mode];
+    const isWalk = leg.mode === 'walk';
+    L.polyline(pts, {
+      color: col, weight: isWalk ? 3 : 6,
+      dashArray: isWalk ? '6 8' : null, opacity: isWalk ? 0.7 : 0.9, lineJoin: 'round',
+    }).bindTooltip(`${MODE_EMOJI[leg.mode]} ${leg.mode}: ${leg.from_stop} → ${leg.to_stop}<br>${leg.ride_min} min · ₹${leg.fare_inr || 0}`, { sticky: true })
+      .addTo(routeLayer);
+    leg.path.forEach((p, pi) => {
+      const isEnd = pi === 0 || pi === leg.path.length - 1;
+      if (isEnd) L.circleMarker([p.lat, p.lon], {
+        radius: 5, color: col, fillColor: '#fff', fillOpacity: 1, weight: 2.5,
+      }).bindTooltip(p.name).addTo(routeLayer);
+    });
+  });
+  if (allPts.length) {
+    const s = allPts[0], e = allPts[allPts.length - 1];
+    L.marker(s, { icon: L.divIcon({ html: '<div style="background:#2563eb;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2)">Start</div>', iconAnchor: [-4, 8], className: '' }) }).addTo(routeLayer);
+    L.marker(e, { icon: L.divIcon({ html: '<div style="background:#dc2626;color:#fff;font-size:11px;font-weight:700;padding:3px 8px;border-radius:12px;white-space:nowrap;box-shadow:0 2px 8px rgba(0,0,0,.2)">End</div>', iconAnchor: [-4, 8], className: '' }) }).addTo(routeLayer);
+    map.fitBounds(L.latLngBounds(allPts).pad(0.18));
+  }
+}
+
+// AI CHAT
+const chatFab = document.getElementById('chat-fab');
+const chatPanel = document.getElementById('chat-panel');
+chatFab.onclick = () => { chatPanel.classList.toggle('open'); };
+document.getElementById('chat-close').onclick = () => chatPanel.classList.remove('open');
+
+const chatLog = document.getElementById('chat-log');
+function addMsg(text, cls) {
+  const d = document.createElement('div'); d.className = `msg ${cls}`; d.textContent = text;
+  chatLog.appendChild(d); chatLog.scrollTop = chatLog.scrollHeight; return d;
+}
+
+document.getElementById('chat-send').onclick = sendChat;
+document.getElementById('chat-input').addEventListener('keydown', e => { if (e.key === 'Enter') sendChat(); });
+
+async function sendChat() {
+  const inp = document.getElementById('chat-input');
+  const q = inp.value.trim(); if (!q) return;
+  inp.value = ''; addMsg(q, 'user');
+  const typing = addMsg('Thinking…', 'bot typing');
+  try {
+    const r = await fetch(`${API}/assistant`, {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query: q }),
+    });
+    const data = await r.json();
+    typing.className = 'msg bot'; typing.textContent = data.reply || 'No answer.';
+  } catch { typing.textContent = 'Error reaching the assistant.'; }
+}
+
+// Shake animation
+const style = document.createElement('style');
+style.textContent = '@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-6px)} 75%{transform:translateX(6px)} }';
+document.head.appendChild(style);
+</script>
+</body>
+</html>
